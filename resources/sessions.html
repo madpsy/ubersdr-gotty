@@ -462,8 +462,8 @@
             <div class="modal-body">
                 <div class="form-group">
                     <label for="sessionName">Session Name (optional)</label>
-                    <input type="text" id="sessionName" placeholder="dev-session" autofocus oninput="enforceSessionNameFormat()">
-                    <div class="hint" id="sessionIdHint">Only lowercase letters, numbers, and hyphens allowed</div>
+                    <input type="text" id="sessionName" placeholder="dev-session" maxlength="20" autofocus oninput="enforceSessionNameFormat()">
+                    <div class="hint" id="sessionIdHint">Only lowercase letters, numbers, and hyphens allowed (max 20 chars)</div>
                     <div id="sessionNameError" style="color: #f56565; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
@@ -623,8 +623,11 @@
             const cursorPos = input.selectionStart;
             const originalValue = input.value;
             
-            // Convert to lowercase and remove characters that aren't alphanumeric or hyphens
-            const sanitizedValue = originalValue.toLowerCase().replace(/[^a-z0-9-]/g, '');
+            // Convert to lowercase, remove characters that aren't alphanumeric or hyphens, and limit to 20 chars
+            let sanitizedValue = originalValue.toLowerCase().replace(/[^a-z0-9-]/g, '');
+            if (sanitizedValue.length > 20) {
+                sanitizedValue = sanitizedValue.substring(0, 20);
+            }
             
             // Update the input value if it changed
             if (originalValue !== sanitizedValue) {
