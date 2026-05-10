@@ -1,76 +1,86 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# docker.sh — build the ubersdr-gotty Docker image
+#
+# All binaries are built from source inside the Docker image.
+# No host binaries are required.
+#
+# Usage:
+#   ./docker.sh [build|arm64|push|run]
+#
+#   build  — build the image for linux/amd64 (default)
+#   arm64  — build the image for linux/arm64 (Raspberry Pi, Apple Silicon, etc.)
+#   push   — build then push to registry + git commit
+#   run    — run the image locally (set env vars below)
+#
+# Environment variables (build):
+#   IMAGE      Docker image name/tag   (default: madpsy/ubersdr-gotty:latest)
+#   PLATFORM   Docker --platform flag  (default: linux/amd64)
 
-# Extract version from Makefile
-VERSION=$(grep -oP '^VERSION = \K.*' Makefile)
-IMAGE=madpsy/ubersdr-gotty
+set -euo pipefail
 
-# Parse command line flags
-TAG_LATEST=true
-NO_CACHE=""
-NO_PUSH=false
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-for arg in "$@"; do
-    case $arg in
-        --no-latest)
-            TAG_LATEST=false
-            echo "Running in --no-latest mode (will not tag as latest)"
-            ;;
-        --no-cache)
-            NO_CACHE="--no-cache"
-            echo "Running in --no-cache mode (will rebuild all layers)"
-            ;;
-        --no-push)
-            NO_PUSH=true
-            echo "Running in --no-push mode (will not push to Docker Hub or git)"
-            ;;
-        *)
-            echo "Unknown option: $arg"
-            echo "Usage: $0 [--no-latest] [--no-cache] [--no-push]"
-            exit 1
-            ;;
-    esac
-done
+IMAGE="${IMAGE:-madpsy/ubersdr-gotty:latest}"
+PLATFORM="${PLATFORM:-linux/amd64}"
 
-echo "Building version: $VERSION"
-echo ""
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
-# Build Docker image with version tag
-echo "Building ubersdr-gotty Docker image..."
-if ! docker build $NO_CACHE -t $IMAGE:$VERSION -f Dockerfile .; then
-    echo "ERROR: Docker build failed!"
-    exit 1
-fi
+die() { echo "error: $*" >&2; exit 1; }
 
-echo "Build successful!"
+check_deps() {
+    command -v docker >/dev/null || die "docker not found in PATH"
+}
 
-# Tag version as latest (unless --no-latest flag is set)
-if [ "$TAG_LATEST" = true ]; then
-    echo "Tagging as latest..."
-    docker tag $IMAGE:$VERSION $IMAGE:latest
-else
-    echo "Skipping 'latest' tag (--no-latest flag set)"
-fi
+build() {
+    check_deps
 
-# Push tags (unless --no-push flag is set)
-if [ "$NO_PUSH" = false ]; then
-    echo "Pushing to Docker Hub..."
-    docker push $IMAGE:$VERSION
+    TMPCTX="$(mktemp -d)"
+    trap 'rm -rf "$TMPCTX"' EXIT
 
-    if [ "$TAG_LATEST" = true ]; then
-        docker push $IMAGE:latest
-    fi
+    echo "Staging build context in $TMPCTX..."
 
-    # Commit and push version changes (unless --no-latest flag is set)
-    if [ "$TAG_LATEST" = true ]; then
-        echo "Committing and pushing to git..."
-        git add .
-        git commit -m "$VERSION"
-        git push -v
-    else
-        echo "Skipping git commit and push (--no-latest flag set)"
-    fi
-else
-    echo "Skipping Docker Hub push and git commit (--no-push flag set)"
-fi
+    rsync -a --exclude='.git' \
+              "$SCRIPT_DIR/" "$TMPCTX/"
 
-echo "Done!"
+    echo "Building image $IMAGE (platform=$PLATFORM)..."
+    docker build \
+        --platform "$PLATFORM" \
+        --tag "$IMAGE" \
+        "$TMPCTX"
+
+    echo "Built: $IMAGE"
+}
+
+push() {
+    build
+    echo "Pushing $IMAGE..."
+    docker push "$IMAGE"
+    echo "Committing and pushing git repository..."
+    git add -A
+    git diff --cached --quiet || git commit -m "Release $IMAGE"
+    git push
+}
+
+run_image() {
+    docker run --rm -it \
+        --platform "$PLATFORM" \
+        "$IMAGE" \
+        "$@"
+}
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+case "${1:-build}" in
+    build) build ;;
+    arm64) PLATFORM=linux/arm64 build ;;
+    push)  push  ;;
+    run)   shift; run_image "$@" ;;
+    *)
+        echo "Usage: $0 [build|arm64|push|run [args...]]" >&2
+        exit 1
+        ;;
+esac
