@@ -48,13 +48,11 @@ fi
 # Use SSH_USER env var, fallback to USER env var, or default to current user
 export SSH_USER=${SSH_USER:-${USER:-$(whoami)}}
 
-# Safety net: refuse to SSH as root — it almost certainly means USER was not
-# passed correctly from the host (e.g. compose run via sudo without GOTTY_USER set).
+# Warn if SSH_USER is root — legitimate on root-only systems, but often indicates
+# USER was not passed correctly from the host (e.g. compose run via sudo without GOTTY_USER set).
 if [ "$SSH_USER" = "root" ]; then
-  echo "ERROR: SSH_USER resolved to 'root' — this is almost certainly wrong." >&2
-  echo "       Ensure the USER or SSH_USER environment variable is set to the actual host username." >&2
-  echo "       The install script sets GOTTY_USER=\$ACTUAL_USER to prevent this." >&2
-  exit 1
+  echo "WARNING: SSH_USER resolved to 'root' — if this is unintentional, ensure USER or SSH_USER" >&2
+  echo "         is set to the actual host username (the install script sets GOTTY_USER for this)." >&2
 fi
 
 # Export REMOTE_HOST for use by wrapper script
