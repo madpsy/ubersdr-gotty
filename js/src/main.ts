@@ -23,21 +23,24 @@ if (elem !== null) {
     const wt = new WebTTY(term, factory, args, gotty_auth_token);
     const closer = wt.open();
 
-    // Show help bubble if session parameter is present
+    // Show the help bubble on connect. The copy/paste hint is always useful;
+    // the detach hint only applies to tmux backed sessions.
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.has('session')) {
-        const helpBubble = document.getElementById('help-bubble');
-        if (helpBubble) {
-            helpBubble.style.display = 'block';
-
-            // Hide after 5 seconds with fade out animation
-            setTimeout(() => {
-                helpBubble.classList.add('fade-out');
-                setTimeout(() => {
-                    helpBubble.style.display = 'none';
-                }, 500); // Wait for fade out animation to complete
-            }, 5000);
+    const helpBubble = document.getElementById('help-bubble');
+    if (helpBubble) {
+        const sessionHint = document.getElementById('help-session');
+        if (sessionHint && urlParams.has('session')) {
+            sessionHint.style.display = 'block';
         }
+        helpBubble.style.display = 'block';
+
+        // Hide after 7 seconds with fade out animation
+        setTimeout(() => {
+            helpBubble.classList.add('fade-out');
+            setTimeout(() => {
+                helpBubble.style.display = 'none';
+            }, 500); // Wait for fade out animation to complete
+        }, 7000);
     }
 
     window.addEventListener("unload", () => {

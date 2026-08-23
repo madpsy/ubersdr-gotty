@@ -16,3 +16,14 @@
     user-select: none;
     transition: opacity 180ms ease-in;
 }
+
+.xterm-overlay.xterm-overlay-copied {
+    font-size: medium;
+    border-radius: 6px;
+    padding: 0.4em 0.8em;
+    top: auto;
+    bottom: 2em;
+    left: 50%;
+    transform: translateX(-50%);
+    opacity: 0.9;
+}

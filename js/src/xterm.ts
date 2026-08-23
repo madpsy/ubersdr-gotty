@@ -16,12 +16,20 @@ export class Xterm {
 
     inputDisposable: IDisposable | null;
     resizeDisposable: IDisposable | null;
+    selectionListener: (event: MouseEvent) => void;
+    rightClickListener: (event: MouseEvent) => void;
+    contextMenuListener: (event: MouseEvent) => void;
+    lastCopyTime: number;
 
 
     constructor(elem: HTMLElement) {
         this.elem = elem;
         this.term = new Terminal({
             fontFamily: '"DejaVu Sans Mono", "Everson Mono", FreeMono, Menlo, Terminal, monospace, "Apple Symbols"',
+            // Selecting text while the program inside has mouse reporting on
+            // (tmux, vim, htop) needs a modifier: shift+drag everywhere, and
+            // option+drag on macOS, which requires this option.
+            macOptionClickForcesSelection: true,
         });
         this.fitAddon = new FitAddon();
         this.term.loadAddon(this.fitAddon);
@@ -44,8 +52,48 @@ export class Xterm {
             this.setWindowTitle(title);
         });
 
+        this.lastCopyTime = 0;
+
+        // Copy on select: with mouse reporting on, a selection can only be
+        // made deliberately (shift+drag), so copying it is never a surprise.
+        this.selectionListener = (event: MouseEvent) => {
+            if (event.button === 0 && this.term.hasSelection()) {
+                this.copySelection();
+            }
+        };
+
+        // Right click copies the selection and keeps it highlighted. Both
+        // listeners run on the capture phase, ahead of xterm's own right click
+        // handling, which hides the selection to stage it for the browser's
+        // context menu. Without a selection they do nothing, so the normal
+        // browser menu is still available.
+        this.rightClickListener = (event: MouseEvent) => {
+            if (event.button !== 2 || !this.term.hasSelection()) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            this.copySelection();
+        };
+
+        // Firefox suppresses contextmenu once mousedown is defaulted, Chrome
+        // does not, so ignore a contextmenu that belongs to a copy we just did.
+        this.contextMenuListener = (event: MouseEvent) => {
+            if (!this.term.hasSelection()) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            if (Date.now() - this.lastCopyTime > 500) {
+                this.copySelection();
+            }
+        };
+
         this.term.open(elem);
         this.term.focus();
+        elem.addEventListener("mouseup", this.selectionListener);
+        elem.addEventListener("mousedown", this.rightClickListener, true);
+        elem.addEventListener("contextmenu", this.contextMenuListener, true);
         this.resizeListener();
         window.addEventListener("resize", this.resizeListener);
 
@@ -61,6 +109,7 @@ export class Xterm {
     };
 
     showMessage(message: string, timeout: number) {
+        this.message.className = "xterm-overlay";
         this.message.textContent = message;
         this.elem.appendChild(this.message);
 
@@ -95,6 +144,57 @@ export class Xterm {
     };
 
     setPreferences(value: object) {
+    };
+
+    copySelection(): void {
+        const text = this.term.getSelection();
+        if (text.length === 0) {
+            return;
+        }
+        this.lastCopyTime = Date.now();
+
+        // navigator.clipboard is only available in secure contexts (https or
+        // localhost), so fall back to a hidden textarea over plain http.
+        if (window.isSecureContext && navigator.clipboard) {
+            navigator.clipboard.writeText(text).then(() => {
+                this.showCopiedMessage(text);
+            }).catch(() => {
+                if (this.copyViaTextarea(text)) {
+                    this.showCopiedMessage(text);
+                }
+            });
+        } else if (this.copyViaTextarea(text)) {
+            this.showCopiedMessage(text);
+        }
+    };
+
+    copyViaTextarea(text: string): boolean {
+        const doc = this.elem.ownerDocument;
+        const helper = doc.createElement("textarea");
+        helper.style.position = "absolute";
+        helper.style.left = "-9999px";
+        helper.value = text;
+        doc.body.appendChild(helper);
+        helper.select();
+
+        let copied = false;
+        try {
+            copied = doc.execCommand("copy");
+        } catch (e) {
+            copied = false;
+        } finally {
+            doc.body.removeChild(helper);
+            this.term.focus();
+        }
+        return copied;
+    };
+
+    showCopiedMessage(text: string): void {
+        const lines = text.split("\n").length;
+        const summary = lines > 1 ? String(lines) + " lines" : String(text.length) + " characters";
+        this.showMessage("Copied " + summary, 1000);
+        // A small unobtrusive toast rather than the big centred size overlay.
+        this.message.className = "xterm-overlay xterm-overlay-copied";
     };
 
     onInput(callback: (input: string) => void) {
@@ -135,6 +235,9 @@ export class Xterm {
 
     close(): void {
         window.removeEventListener("resize", this.resizeListener);
+        this.elem.removeEventListener("mouseup", this.selectionListener);
+        this.elem.removeEventListener("mousedown", this.rightClickListener, true);
+        this.elem.removeEventListener("contextmenu", this.contextMenuListener, true);
         this.deactivate();
         this.term.dispose();
     }

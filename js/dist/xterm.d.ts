@@ -12,6 +12,10 @@ export declare class Xterm {
     messageTimer: number;
     inputDisposable: IDisposable | null;
     resizeDisposable: IDisposable | null;
+    selectionListener: (event: MouseEvent) => void;
+    rightClickListener: (event: MouseEvent) => void;
+    contextMenuListener: (event: MouseEvent) => void;
+    lastCopyTime: number;
     constructor(elem: HTMLElement);
     info(): {
         columns: number;
@@ -22,6 +26,9 @@ export declare class Xterm {
     removeMessage(): void;
     setWindowTitle(title: string): void;
     setPreferences(value: object): void;
+    copySelection(): void;
+    copyViaTextarea(text: string): boolean;
+    showCopiedMessage(text: string): void;
     onInput(callback: (input: string) => void): void;
     onResize(callback: (colmuns: number, rows: number) => void): void;
     deactivate(): void;
