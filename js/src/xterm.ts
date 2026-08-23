@@ -1,12 +1,12 @@
-import * as bare from "xterm";
+import { Terminal, IDisposable } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
 import { lib } from "libapps"
 
 
-bare.loadAddon("fit");
-
 export class Xterm {
     elem: HTMLElement;
-    term: bare;
+    term: Terminal;
+    fitAddon: FitAddon;
     resizeListener: () => void;
     decoder: lib.UTF8Decoder;
 
@@ -14,32 +14,40 @@ export class Xterm {
     messageTimeout: number;
     messageTimer: number;
 
+    inputDisposable: IDisposable | null;
+    resizeDisposable: IDisposable | null;
+
 
     constructor(elem: HTMLElement) {
         this.elem = elem;
-        this.term = new bare();
+        this.term = new Terminal({
+            fontFamily: '"DejaVu Sans Mono", "Everson Mono", FreeMono, Menlo, Terminal, monospace, "Apple Symbols"',
+        });
+        this.fitAddon = new FitAddon();
+        this.term.loadAddon(this.fitAddon);
+
+        this.inputDisposable = null;
+        this.resizeDisposable = null;
 
         this.message = elem.ownerDocument.createElement("div");
         this.message.className = "xterm-overlay";
         this.messageTimeout = 2000;
 
         this.resizeListener = () => {
-            this.term.fit();
+            this.fitAddon.fit();
             this.term.scrollToBottom();
             this.showMessage(String(this.term.cols) + "x" + String(this.term.rows), this.messageTimeout);
         };
 
-        this.term.on("open", () => {
-            this.resizeListener();
-            window.addEventListener("resize", () => { this.resizeListener(); });
-        });
-
         // Handle title changes from terminal escape sequences
-        this.term.on("title", (title: string) => {
+        this.term.onTitleChange((title: string) => {
             this.setWindowTitle(title);
         });
 
-        this.term.open(elem, true);
+        this.term.open(elem);
+        this.term.focus();
+        this.resizeListener();
+        window.addEventListener("resize", this.resizeListener);
 
         this.decoder = new lib.UTF8Decoder()
     };
@@ -90,21 +98,33 @@ export class Xterm {
     };
 
     onInput(callback: (input: string) => void) {
-        this.term.on("data", (data) => {
+        if (this.inputDisposable !== null) {
+            this.inputDisposable.dispose();
+        }
+        this.inputDisposable = this.term.onData((data) => {
             callback(data);
         });
 
     };
 
     onResize(callback: (colmuns: number, rows: number) => void) {
-        this.term.on("resize", (data) => {
+        if (this.resizeDisposable !== null) {
+            this.resizeDisposable.dispose();
+        }
+        this.resizeDisposable = this.term.onResize((data) => {
             callback(data.cols, data.rows);
         });
     };
 
     deactivate(): void {
-        this.term.off("data");
-        this.term.off("resize");
+        if (this.inputDisposable !== null) {
+            this.inputDisposable.dispose();
+            this.inputDisposable = null;
+        }
+        if (this.resizeDisposable !== null) {
+            this.resizeDisposable.dispose();
+            this.resizeDisposable = null;
+        }
         this.term.blur();
     }
 
@@ -115,6 +135,7 @@ export class Xterm {
 
     close(): void {
         window.removeEventListener("resize", this.resizeListener);
-        this.term.destroy();
+        this.deactivate();
+        this.term.dispose();
     }
 }

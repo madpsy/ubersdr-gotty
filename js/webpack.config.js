@@ -1,11 +1,14 @@
-const UglifyJSPlugin = require('uglifyjs-webpack-plugin');
+const path = require('path');
+const TerserPlugin = require('terser-webpack-plugin');
 
 module.exports = {
+    mode: "production",
     entry: "./src/main.ts",
     output: {
-        filename: "./dist/gotty-bundle.js"
+        path: path.resolve(__dirname, "dist"),
+        filename: "gotty-bundle.js"
     },
-    devtool: "source-map",
+    devtool: "hidden-source-map",
     resolve: {
         extensions: [".ts", ".tsx", ".js"],
     },
@@ -15,15 +18,17 @@ module.exports = {
                 test: /\.tsx?$/,
                 loader: "ts-loader",
                 exclude: /node_modules/
-            },
-            {
-                test: /\.js$/,
-                include: /node_modules/,
-                loader: 'license-loader'
             }
         ]
     },
-    plugins: [
-        new UglifyJSPlugin()
-    ]
+    performance: {
+        hints: false
+    },
+    optimization: {
+        minimizer: [
+            // Keep third party license comments inside the single bundle
+            // instead of splitting them into a separate .LICENSE.txt file.
+            new TerserPlugin({ extractComments: false })
+        ]
+    }
 };

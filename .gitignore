@@ -62,3 +62,6 @@ id_rsa.pub
 *.prof
 coverage.txt
 coverage.html
+
+# Webpack source maps
+js/dist/*.map

@@ -1,6 +1,5 @@
-.terminal {
-    font-family: "DejaVu Sans Mono", "Everson Mono", FreeMono, Menlo, Terminal, monospace, "Apple Symbols";
-}
+/* Font family is set via the Terminal options in js/src/xterm.ts, because
+   xterm.js measures the character size from its options rather than CSS. */
 
 .xterm-overlay {
     font-family: "DejaVu Sans Mono", "Everson Mono", FreeMono, Menlo, Terminal, monospace, "Apple Symbols";
