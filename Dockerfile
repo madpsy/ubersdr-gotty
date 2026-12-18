@@ -25,8 +25,11 @@ COPY --from=js-builder /app/js/node_modules ./js/node_modules
 # Install go-bindata for asset embedding
 RUN go install github.com/go-bindata/go-bindata/v3/go-bindata@latest
 
-# Build assets
-RUN make asset
+# Build assets. The bundle was built just above (js-builder), so make must not
+# try to build it again here, where there is no npm: by file times it would
+# whenever node_modules looks newer than the bundle (a fresh checkout, or a
+# cached js-builder stage).
+RUN make -o js/dist/gotty-bundle.js asset
 
 # Initialize go modules and build the application
 ARG VERSION=2.0.0-alpha.3

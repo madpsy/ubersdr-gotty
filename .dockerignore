@@ -1,0 +1,6 @@
+# Built inside the image (js-builder: npm install, then webpack), never taken
+# from the machine building it: a host's node_modules (another OS's packages)
+# would be copied over the image's own, and a host's bundle would be stale.
+.git
+js/node_modules
+js/dist
